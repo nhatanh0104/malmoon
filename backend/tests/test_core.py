@@ -5,6 +5,7 @@ import threading
 import wave
 from binascii import crc32
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,10 +20,11 @@ from app.db import add_missing_columns, get_session
 from app.main import app
 from app.models import local_day
 from app.routers.stats import streak
-from app.services import challenges, llm, match, missions, phrases, reductions, speech, srs, tips, transcribe, tts, tutor
+from app.services import challenges, content, llm, match, missions, phrases, reductions, sounds, speech, srs, tips, transcribe, tts, tutor
 from app.services.content import LessonBody
 
 TODAY = date(2026, 10, 25)
+EVALS = Path(__file__).parents[1] / "evals"
 
 AZURE_SAMPLE = {
     "DisplayText": "안녕하세요 저는 학생이에요.",
@@ -50,6 +52,64 @@ AZURE_SAMPLE = {
         }
     ],
 }
+
+
+def tip_for(word, weak):
+    units = [speech.Unit(c, 40 if i == weak else 95) for i, c in enumerate(word)]
+    return tips.feedback(speech.Assessment(word, 60, 90, 100, 60, [speech.WordScore(word, 60, "None", units, [])]))
+
+
+@pytest.mark.parametrize("name", ["tips.tsv", "everyday.tsv"])
+def test_sound_changes(name):
+    rows = [line.split("\t") for line in (EVALS / name).read_text().splitlines()]
+    wrong = {r[0]: sounds.pronounce(r[0]).spoken for r in rows if sounds.pronounce(r[0]).spoken not in r[1].split("/")}
+    assert wrong == {}
+
+
+@pytest.mark.parametrize("word, said", [
+    ("상대가", "상대가"), ("대가", "대까"), ("알지", "알지"), ("갈게", "갈께"), ("만들게요", "만들께요"), ("맏형", "마텽"), ("닫혀", "다처"),
+    ("닭과", "닥꽈"), ("읽고", "일꼬"), ("별일", "별릴"), ("편의점", "펴니점"), ("할많하않", "할만하안"), ("신고", "신고"), ("", ""),
+])
+def test_sound_change_exceptions(word, said):
+    assert sounds.pronounce(word).spoken == said
+
+
+def test_tip_names_the_sound_change():
+    assert "[학꾜]" in tip_for("학교", 1) and "tightens to ㄲ" in tip_for("학교", 1)
+    assert "[함니다]" in tip_for("합니다", 0) and "Close your lips and stop" not in tip_for("합니다", 0)
+    assert "[가치]" in tip_for("같이", 0)
+    assert "is said [" not in tip_for("나무", 1)
+
+
+def test_every_syllable_of_every_phrase_has_a_tip():
+    for phrase in phrases.PHRASES:
+        for word in phrase["ko"].split():
+            for i in range(len(speech.hangul_syllables(word))):
+                assert tips.syllable_tip(word, i)
+
+
+def test_drill_explanation_comes_from_rules_not_the_model(monkeypatch):
+    invented = LessonBody(title="연습", title_en="Practice", situation="ㄱ is like a cat", lines=[], vocab=[], grammar=[])
+    monkeypatch.setattr(content.llm, "ask_json", lambda *a, **k: invented)
+    body = content.generate_drill([{"unit": "교", "kind": "syllable", "words": ["학교"]}])
+    assert "[학꾜]" in body.situation and "cat" not in body.situation
+
+
+@pytest.mark.parametrize("has_mistake, fixed, shown", [
+    (False, "점심을 먹었어요", ""),
+    (True, "점심을 먹었어요", ""),  # only puts a dropped particle back
+    (True, "점심 먹었어요.", ""),
+    (True, "점심 **먹을래요**", "점심 먹을래요"),
+])
+def test_tutor_shows_only_real_corrections(monkeypatch, has_mistake, fixed, shown):
+    result = tutor.Check(checked="", has_mistake=has_mistake, corrected_ko=fixed, explanation="why")
+    monkeypatch.setattr(tutor.llm, "ask_json", lambda *a, **k: result)
+    assert tutor.check("점심 먹었어요")[1] == shown
+
+
+def test_ask_json_unwraps_schema_shaped_answers(monkeypatch):
+    monkeypatch.setattr(llm, "ask", lambda *a, **k: '{"properties": {"ko": "네", "en": "Yes"}}')
+    assert llm.ask_json("", tutor.Suggestion, "").ko == "네"
 
 
 def test_srs_again_resets():
@@ -204,7 +264,7 @@ def client():
 def test_mission_goals_accumulate_and_count_once(client, monkeypatch):
     replies = iter([[0], [1, 9], [2], [2]])
     monkeypatch.setattr(
-        "app.services.tutor.chat", lambda *a: tutor.TutorReply(reply_ko="네", reply_en="Yes", goals_done=next(replies))
+        "app.services.tutor.chat", lambda *a: tutor.Turn(reply_ko="네", reply_en="Yes", goals_done=next(replies))
     )
     chat = client.post("/api/tutor/sessions", json={"mission": "cafe"}).json()["session"]
     seen = [
@@ -251,7 +311,7 @@ def _said(word, scores, phonemes=()):
 
 def test_tips_follow_fixed_phonetics():
     assert "ㅈ in 지 is a plain consonant" in tips.feedback(_said("지연", [40, 90]))
-    assert "slides onto 어" in tips.feedback(_said("먹어", [40, 90]))
+    assert "he final ㄱ of 먹 moves onto 어" in tips.feedback(_said("먹어", [40, 90]))
     assert "Final ㅂ in 밥" in tips.feedback(_said("김밥", [90, 40], (90, 90, 90, 80, 80, 20)))
     assert tips.feedback(_said("김밥", [90, 95])).startswith("Clear and smooth")
 

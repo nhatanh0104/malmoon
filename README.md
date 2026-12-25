@@ -13,6 +13,45 @@ malmoon is a personal, self-hosted practice app built to get you there:
 
 It's made for one learner running it on their own computer: there are no accounts or logins, so don't expose it to the internet.
 
+![Home: today's route as a subway line](docs/home.png)
+
+| Shadowing with feedback | A role-play mission |
+|---|---|
+| ![Shadowing a line, with a tip for the missed word](docs/shadowing.png) | ![A role-play with a corrected sentence](docs/mission.png) |
+
+[Watch the 1-minute walkthrough](docs/demo.mp4) (silent, with captions). It runs against the real services; the learner's voice in it is synthetic.
+
+## Does it teach correctly?
+The LLM explained Korean pronunciation wrongly in testing, so malmoon's tips come from hand-written sound rules
+(`backend/app/services/sounds.py`), and the LLM never explains how to make a sound. The first version of those rules looked only at spelling,
+and testing showed it only got simple linking right (먹어 [머거]). Before and after:
+
+| Test | Before | After |
+|---|---|---|
+| Tip names the sound change (43 words, such as 국립 [궁닙]) | 4 | **40** |
+| No sound change claimed for a plain word (8 words) | 8 | **8** |
+| Tutor leaves a good sentence alone (20 sentences × 3 runs) | 23 / 60 | **56 / 60** |
+| Tutor fixes a real mistake (20 sentences × 3 runs) | 41 / 60 | **52 / 60** |
+
+How to read these numbers:
+- The 43 words were written after the rules and scored once. The three misses (콩잎, 성과, 눈빛) have since been added to the word list, so the
+  script now prints 43/43.
+- For the tutor, checking grammar is now a separate step from replying. Its prompt was tuned on other sentences (`tutor_dev.tsv`). One filter, for
+  corrections that only add an optional particle, was added after a first look at the test sentences.
+- The rules also match 348 of 358 examples from the official Standard Pronunciation rules (표준 발음법), as copied on
+  [Wiktionary](https://ko.wiktionary.org/wiki/부록:표준어_규정). The word list was built partly from those examples, so that shows coverage, not
+  accuracy on new words. A few of the ten misses look like typos in the copy.
+- **Not yet checked by a Korean speaker.** The expected answers follow the published rules, but no native speaker has reviewed them.
+- Known limits: compounds that tense or gain a ㄴ unpredictably need to be in the word list, and sound changes across spaces aren't handled.
+
+```bash
+cd backend
+uv run python -m evals.tips_eval                 # no cloud calls
+uv run python -m evals.tips_eval --old a28a995   # the tips before the fix
+uv run python -m evals.tutor_eval test 3         # 120 billable Bedrock calls; add --old for the original prompt
+uv run python -m evals.review_sheet              # writes evals/review.csv for a Korean speaker to fill in
+```
+
 ## Built with
 - **Backend:** FastAPI + SQLite (`backend/`)
 - **Frontend:** React + Vite (`frontend/`)

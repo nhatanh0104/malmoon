@@ -60,20 +60,27 @@ def extract_json(text: str) -> dict:
     return json.loads(candidate)
 
 
+def _unwrap(data: dict, schema: type[BaseModel]) -> dict:
+    """The model sometimes copies the schema's shape and nests its answer under "properties"."""
+    inner = data.get("properties")
+    return inner if isinstance(inner, dict) and "properties" not in schema.model_fields else data
+
+
 def ask_json(
     prompt: str,
     schema: type[T],
     system: str,
     tier: Tier = "fast",
     history: list[dict] | None = None,
+    temperature: float = 0.7,
 ) -> T:
     """Ask for JSON matching `schema`; one repair retry if parsing/validation fails."""
     shape = json.dumps(schema.model_json_schema(), ensure_ascii=False)
     sys = f"{system}\n\nRespond with ONLY one JSON object matching this JSON Schema, no prose:\n{shape}"
     messages = [*(history or []), {"role": "user", "content": prompt}]
-    text = ask(messages, sys, tier)
+    text = ask(messages, sys, tier, temperature=temperature)
     try:
-        return schema.model_validate(extract_json(text))
+        return schema.model_validate(_unwrap(extract_json(text), schema))
     except (ValueError, ValidationError) as e:
         retry = [
             *messages,
@@ -82,6 +89,6 @@ def ask_json(
         ]
         text = ask(retry, sys, tier, temperature=0)
         try:
-            return schema.model_validate(extract_json(text))
+            return schema.model_validate(_unwrap(extract_json(text), schema))
         except (ValueError, ValidationError) as e2:
             raise LLMError(f"Could not get valid JSON: {e2}") from e2

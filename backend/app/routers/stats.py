@@ -83,7 +83,7 @@ def drill(session: Session = Depends(get_session)) -> Lesson:
     weak = weak_units(session, limit=6)
     if not weak:
         raise HTTPException(400, "No pronunciation mistakes logged yet — shadow a few lines first.")
-    body = content.generate_drill([w["unit"] for w in weak])
+    body = content.generate_drill(weak)
     lesson = Lesson(day=date.today(), kind="drill", title=body.title, level=settings.level, body=body.model_dump())
     session.add(lesson)
     session.commit()

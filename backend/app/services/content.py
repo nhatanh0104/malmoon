@@ -7,7 +7,7 @@ import feedparser
 from pydantic import BaseModel, Field
 
 from app.config import settings
-from app.services import llm, reductions
+from app.services import llm, reductions, tips
 
 RSS_FEEDS = [
     "https://www.yna.co.kr/rss/news.xml",  # Yonhap
@@ -115,11 +115,17 @@ def generate_article() -> LessonBody:
     return body
 
 
-def generate_drill(weak_units: list[str]) -> LessonBody:
+def generate_drill(weak: list[dict]) -> LessonBody:
+    """Practice sentences for the learner's weak sounds. The model only writes sentences; the how-to comes from fixed rules."""
+    # The words matter as much as the sound: 교 is tense in 학교 but not in 교실.
+    targets = "; ".join(f"{w['unit']} as in {', '.join(w['words'][:3])}" if w["words"] else w["unit"] for w in weak)
     prompt = (
-        "The learner keeps mispronouncing these Korean syllables/sounds: "
-        f"{', '.join(weak_units)}. Write 5 short natural sentences (speaker '') that use these sounds often, "
-        "ordered easy to harder. In 'situation', briefly explain in English how to produce the tricky sounds. "
-        "Vocab: words from the sentences that contain the sounds. Grammar may be an empty list."
+        f"The learner mispronounced these Korean sounds: {targets}. Write 5 short natural sentences (speaker ''), "
+        "ordered easy to harder. Each must contain at least one of those example words, or another form of it. "
+        "Vocab: those words and others from the sentences with the same sounds. "
+        "Do not explain pronunciation anywhere. Leave grammar empty and put 'Practice sentences' in situation."
     )
-    return llm.ask_json(prompt, LessonBody, _system(), tier="smart")
+    body = llm.ask_json(prompt, LessonBody, _system(), tier="smart")
+    body.situation = tips.drill_guide(weak) or "Listen to each sentence, then copy its rhythm."
+    body.grammar = []
+    return body

@@ -6,6 +6,7 @@ This measures whether you'd be understood, not how each sound was pronounced, so
 from difflib import SequenceMatcher
 
 from app.services.speech import Assessment, WordScore, hangul_syllables
+from app.services.tips import said_as
 
 # Vowels that sound the same in today's Seoul speech, so spelling differences between them aren't mistakes.
 _SAME = {1: 5, 3: 7, 10: 15, 11: 15}  # ㅐ=ㅔ, ㅒ=ㅖ, ㅙ=ㅞ, ㅚ=ㅞ (indexes into the 21 vowels)
@@ -37,7 +38,10 @@ def compare(reference: str, heard: str) -> Assessment:
 
 
 def feedback(a: Assessment) -> str:
-    missed = [w.word.strip(".,!?~…\"'") for w in sorted(a.words, key=lambda w: w.accuracy) if w.accuracy < 100]
+    missed = [w.word for w in sorted(a.words, key=lambda w: w.accuracy) if w.accuracy < 100]
     if not missed:
         return "Every word came through. Now try it at full native speed."
-    return f"Not caught clearly: {', '.join(missed[:3])}. Play the line slowly, repeat just that part, then say the whole line again."
+    names = ", ".join(w.strip(".,!?~…\"'") for w in missed[:3])
+    # Reading a word as it's spelled is a common reason it isn't understood.
+    sounds = [tip for w in missed[:3] if (tip := said_as(w))][:2]
+    return "\n".join([f"Not caught clearly: {names}. Play the line slowly, repeat just that part, then say the whole line again.", *sounds])

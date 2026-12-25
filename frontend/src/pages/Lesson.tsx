@@ -76,7 +76,9 @@ function LessonView({ lesson }: { lesson: LessonT }) {
   return (
     <article>
       <h2 className="lesson-title" lang="ko">{b.title}</h2>
-      <p>{b.title_en}. <span className="muted">{b.situation}</span></p>
+      {lesson.kind === 'drill'
+        ? <><p>{b.title_en}</p><div className="feedback">{b.situation}</div></>
+        : <p>{b.title_en}. <span className="muted">{b.situation}</span></p>}
       {b.source_url && <a className="small" href={b.source_url} target="_blank" rel="noreferrer">Read the original article</a>}
 
       <div className="steps">
