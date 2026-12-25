@@ -19,7 +19,7 @@ It's made for one learner running it on their own computer: there are no account
 |---|---|
 | ![Shadowing a line, with a tip for the missed word](docs/shadowing.png) | ![A role-play with a corrected sentence](docs/mission.png) |
 
-[Watch the 1-minute walkthrough](docs/demo.mp4) (silent, with captions). It runs against the real services; the learner's voice in it is synthetic.
+[Watch the 1-minute walkthrough](docs/demo.mp4) (with sound and captions). It runs against the real services; the learner's voice in it is synthetic.
 
 ## Does it teach correctly?
 The LLM explained Korean pronunciation wrongly in testing, so malmoon's tips come from hand-written sound rules
