@@ -1,0 +1,26 @@
+[project]
+name = "malmoon-backend"
+version = "0.1.0"
+description = "Backend for malmoon, a conversational Korean practice app"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "azure-cognitiveservices-speech>=1.53.0",
+    "boto3>=1.43.118",
+    "fastapi>=0.162.0",
+    "feedparser>=6.0.14",
+    "pydantic-settings>=2.16.1",
+    "python-multipart>=0.0.32",
+    "sqlmodel>=0.0.48",
+    "uvicorn[standard]>=0.54.0",
+    "websockets>=17.3",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=9.1.1",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
